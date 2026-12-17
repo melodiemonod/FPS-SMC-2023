@@ -8,7 +8,7 @@ OPERTORNAME="super_resolution"
 BASE_JOBID="${METHOD}/${DATANAME}/${OPERTORNAME}"
 
 REPO_DIR="/gpfs/home/mm3218/git/FPS-SMC-2023"
-SAVE_DIR="/gpfs/home/mm3218/projects/2026/dps_sbc/${BASE_JOBID}"
+SAVE_DIR="/gpfs/home/mm3218/projects/2026/fps_sbc/${BASE_JOBID}"
 
 data_config=$REPO_DIR/configs/${DATANAME}_data_config.yaml
 model_config=$REPO_DIR/configs/${DATANAME}_model_config.yaml
@@ -27,7 +27,7 @@ for i in $(seq 1 $N); do
 
     cat > $job_script <<EOF
 #!/bin/sh
-#PBS -N dps_${i}
+#PBS -N fps_${i}
 #PBS -l walltime=24:00:00
 #PBS -l select=1:ncpus=1:mem=100gb:ngpus=1
 #PBS -j oe
@@ -66,7 +66,7 @@ for i in $(seq 1 $((N / 50))); do
 
     cat > $job_script <<EOF
 #!/bin/sh
-#PBS -N dps_${start_index}-${end_index}
+#PBS -N fps_${start_index}-${end_index}
 #PBS -l walltime=24:00:00
 #PBS -l select=1:ncpus=1:mem=100gb:ngpus=1
 #PBS -J ${start_index}-${end_index}
