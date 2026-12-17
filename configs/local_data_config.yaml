@@ -1,0 +1,4 @@
+name: ffhq
+root: /Users/Monod_1/git/FPS-SMC-2023/data/samples/
+num_samples: 3
+seed: 42

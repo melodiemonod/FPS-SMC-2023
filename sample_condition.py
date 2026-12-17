@@ -8,9 +8,9 @@ import torch
 import torchvision.transforms as transforms
 import matplotlib.pyplot as plt
 import numpy as np
-
-from piq import psnr, ssim
-from piq.perceptual import LPIPS
+import time
+from PIL import Image
+import numpy as np
 
 from guided_diffusion.condition_methods import get_conditioning_method
 from guided_diffusion.measurements import get_noise, get_operator
@@ -18,7 +18,7 @@ from guided_diffusion.unet import create_model
 from guided_diffusion.gaussian_diffusion import create_sampler
 from guided_diffusion.svd_replacement import Deblurring, Deblurring2D
 from data.dataloader import get_dataset, get_dataloader
-from util.img_utils import clear_color, mask_generator, _transform, Blurkernel
+from util.img_utils import clear_color, mask_generator, Blurkernel
 from util.logger import get_logger
 
 
@@ -29,6 +29,7 @@ def load_yaml(file_path: str) -> dict:
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--data_config', type=str)
     parser.add_argument('--model_config', type=str)
     parser.add_argument('--diffusion_config', type=str)
     parser.add_argument('--task_config', type=str)
@@ -37,6 +38,8 @@ def main():
     parser.add_argument('--c_rate', type=float, default=0.95)
     parser.add_argument('--particle_size', type=int, default=5)
     args = parser.parse_args()
+    
+    print("save_dir: ", args.save_dir)
    
     # logger
     logger = get_logger()
@@ -50,9 +53,7 @@ def main():
     model_config = load_yaml(args.model_config)
     diffusion_config = load_yaml(args.diffusion_config)
     task_config = load_yaml(args.task_config)
-   
-    #assert model_config['learn_sigma'] == diffusion_config['learn_sigma'], \
-    #"learn_sigma must be the same for model and diffusion configuartion."
+    data_config = load_yaml(args.data_config)
     
     # Load model
     model = create_model(**model_config)
@@ -62,7 +63,9 @@ def main():
     # Prepare Operator and noise
     measure_config = task_config['measurement']
     operator = get_operator(device=device, **measure_config['operator'])
+    operator.seed = 42
     noiser = get_noise(**measure_config['noise'])
+    noiser.seed = 42
     logger.info(f"Operation: {measure_config['operator']['name']} / Noise: {measure_config['noise']['name']}")
 
     # Prepare conditioning method
@@ -76,20 +79,21 @@ def main():
     sample_fn = partial(sampler.p_sample_loop, model=model, measurement_cond_fn=measurement_cond_fn)
    
     # Working directory
-    out_path = os.path.join(args.save_dir, measure_config['operator']['name'])
+    out_path = args.save_dir
     os.makedirs(out_path, exist_ok=True)
     for img_dir in ['input', 'recon', 'progress', 'label']:
         os.makedirs(os.path.join(out_path, img_dir), exist_ok=True)
 
     # Prepare dataloader
-    data_config = task_config['data']
-    batch_size = 1  # Do not change this value. Larger batch size is not available for particle size > 1.
-    transform = transforms.Compose([transforms.ToTensor(),
-                                    transforms.CenterCrop((256, 256)),
-                                    transforms.Resize((256, 256)),
-                                    transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))]) # Preprocessing shared by FFHQ and ImageNet.
+    transform = transforms.Compose([
+            transforms.Resize(256, interpolation=Image.BICUBIC),
+            transforms.CenterCrop(256),   # optional but commonly included
+            transforms.ToTensor(),
+            transforms.Normalize([0.5, 0.5, 0.5],
+                                [0.5, 0.5, 0.5]),
+        ])
     dataset = get_dataset(**data_config, transforms=transform)
-    loader = get_dataloader(dataset, batch_size=batch_size, num_workers=0, train=False)
+    loader = get_dataloader(dataset, batch_size=1, num_workers=0, train=False)
 
     # (Exception) In case of inpainting, we need to generate a mask 
     if measure_config['operator']['name'] == 'inpainting':
@@ -100,14 +104,24 @@ def main():
     # Do inference
     
     for i, ref_img in enumerate(loader):
-
+        
+        print(f"Processing image {i} / {len(loader)}")
+        
+        # check if the image is already processed
+        fname = str(i).zfill(5) + '.npy'
+        if os.path.exists(os.path.join(out_path, 'recon', fname)):
+            logger.info(f"Image {i} already exists. Skipping...")
+            continue
+        
+        start_time = time.time()
         logger.info(f"Inference for image {i}")
-        fnames = [str(j).zfill(5) + '.png' for j in range(i * batch_size, (i+1) * batch_size)]
         ref_img = ref_img.to(device)
+        operator.seed += 1
+        noiser.seed += 1
 
         if measure_config['operator'] ['name'] == 'inpainting':
             # Masks only exist in the inpainting tasks.
-            mask = mask_gen(ref_img)
+            mask = mask_gen(ref_img, seed=operator.seed)
             mask = mask[0, 0, :, :].unsqueeze(dim=0).unsqueeze(dim=0)
             measurement_cond_fn = partial(cond_method.conditioning, mask=mask)
             sample_fn = partial(sample_fn, measurement_cond_fn=measurement_cond_fn, operator = operator, op = 'inpainting', mask = mask)
@@ -156,10 +170,30 @@ def main():
         x_start = torch.randn(ref_img.shape, device=device).requires_grad_()
         sample = sample_fn(x_start=x_start, measurement=y_n, record=False, save_root=out_path).requires_grad_()
         
-        for _ in range(batch_size):
-            plt.imsave(os.path.join(out_path, 'input', fnames[_]), clear_color(y_n[_,:,:,:].unsqueeze(dim=0)))
-            plt.imsave(os.path.join(out_path, 'label', fnames[_]), clear_color(ref_img[_,:,:,:].unsqueeze(dim=0)))
-            plt.imsave(os.path.join(out_path, 'recon', fnames[_]), clear_color(sample[_,:,:,:].unsqueeze(dim=0)))
+
+        input_arr = clear_color(y_n[_,:,:,:].unsqueeze(dim=0))
+        label_arr = clear_color(ref_img[_,:,:,:].unsqueeze(dim=0))
+        recon_arr = clear_color(sample[_,:,:,:].unsqueeze(dim=0))
+
+        # save numpy arrays
+        fname = str(i).zfill(5) + '.npy'
+        np.save(os.path.join(out_path, 'input', fname), input_arr)
+        np.save(os.path.join(out_path, 'label', fname), label_arr)
+        np.save(os.path.join(out_path, 'recon', fname), recon_arr)
+
+        # save images
+        if i < 5: # save images for the first 5 samples
+            fname = str(i).zfill(5) + '.png'
+            plt.imsave(os.path.join(out_path, 'input', fname), input_arr)
+            plt.imsave(os.path.join(out_path, 'label', fname), label_arr)
+            plt.imsave(os.path.join(out_path, 'recon', fname), recon_arr)
+
+        end_time = time.time()
+        elapsed = end_time - start_time
+        print(f"Time per image {i}: {elapsed:.2f} sec")
+        
+        if i >= data_config['num_samples'] - 1:
+            break
 
 if __name__ == '__main__':
     main()
