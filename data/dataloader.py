@@ -64,7 +64,7 @@ class ImageNetDataset(VisionDataset):
     def __init__(self, root: str, transforms: Optional[Callable]=None, num_samples: Optional[int] = None, seed: int = 0,):
         super().__init__(root, transforms)
 
-        self.fpaths = sorted(glob(root + '/**/*.JPEG', recursive=True))
+        self.fpaths = sorted(glob(root + '/**/*.png', recursive=True))
         assert len(self.fpaths) > 0, "File list is empty. Check the root."
         
         # deterministic random sampling
