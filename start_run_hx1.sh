@@ -8,7 +8,7 @@ OPERTORNAME="super_resolution"
 BASE_JOBID="${METHOD}/${DATANAME}/${OPERTORNAME}"
 
 REPO_DIR="/gpfs/home/mm3218/git/FPS-SMC-2023"
-SAVE_DIR="/gpfs/home/mm3218/projects/2026/fps_sbc/${BASE_JOBID}"
+SAVE_DIR="/gpfs/home/mm3218/projects/2026/dps_sbc/${BASE_JOBID}"
 
 data_config=$REPO_DIR/configs/${DATANAME}_data_config.yaml
 model_config=$REPO_DIR/configs/${DATANAME}_model_config.yaml
