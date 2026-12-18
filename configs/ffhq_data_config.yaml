@@ -1,4 +1,4 @@
 name: ffhq
-root: /gpfs/home/mm3218/data/ffhq
+root: /gpfs/home/mm3218/projects/2026/dps_sbc/data/ffhq
 num_samples: 1000
 seed: 42

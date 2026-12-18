@@ -1,4 +1,4 @@
 name: imagenet
-root: /rds/general/user/mm3218/home/data/imagenet/train
+root: /gpfs/home/mm3218/projects/2026/dps_sbc/data/imagenet
 num_samples: 1000
 seed: 42
