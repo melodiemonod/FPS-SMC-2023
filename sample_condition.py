@@ -171,9 +171,13 @@ def main():
         sample = sample_fn(x_start=x_start, measurement=y_n, record=False, save_root=out_path).requires_grad_()
         
 
-        input_arr = clear_color(y_n[_,:,:,:].unsqueeze(dim=0))
-        label_arr = clear_color(ref_img[_,:,:,:].unsqueeze(dim=0))
-        recon_arr = clear_color(sample[_,:,:,:].unsqueeze(dim=0))
+        # input_arr = clear_color(y_n[_,:,:,:].unsqueeze(dim=0))
+        # label_arr = clear_color(ref_img[_,:,:,:].unsqueeze(dim=0))
+        # recon_arr = clear_color(sample[_,:,:,:].unsqueeze(dim=0))
+        
+        input_arr = clear_color(y_n)
+        label_arr = clear_color(ref_img)
+        recon_arr = clear_color(sample)
 
         # save numpy arrays
         fname = str(i).zfill(5) + '.npy'
